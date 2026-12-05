@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pharmacy stock</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+  :root {
+    --paper: #eef2f5; --white: #fff; --ink: #14243b; --soft: #5a6a7e; --line: #d5dde6;
+    --green: #00704a; --green-tint: #e0f1ea; --red: #b3261e; --red-tint: #fbe9e7;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.5 "Atkinson Hyperlegible", system-ui, sans-serif; background: var(--paper); color: var(--ink); display: grid; grid-template-columns: 232px 1fr; min-height: 100vh; }
+  header { background: var(--white); border-right: 1px solid var(--line); padding: 24px 16px; display: flex; flex-direction: column; gap: 32px; position: sticky; top: 0; height: 100vh; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; }
+  .cross { width: 28px; height: 28px; background: var(--green); clip-path: polygon(34% 0, 66% 0, 66% 34%, 100% 34%, 100% 66%, 66% 66%, 66% 100%, 34% 100%, 34% 66%, 0 66%, 0 34%, 34% 34%); }
+  nav { display: flex; flex-direction: column; gap: 4px; }
+  button, input, select { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--white); padding: 10px 14px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--green); }
+  button:disabled { opacity: .5; cursor: wait; }
+  :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+  nav button { border: 0; text-align: left; }
+  nav button.on { background: var(--green-tint); color: var(--green); font-weight: 700; }
+  .primary { background: var(--green); border-color: var(--green); color: var(--white); font-weight: 700; }
+  header label { margin-top: auto; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--soft); }
+  header input { width: 100%; font-size: 15px; }
+  main { padding: 32px 40px; max-width: 1080px; width: 100%; }
+  h2 { font-size: 28px; margin: 0 0 4px; }
+  h3 { font-size: 19px; margin: 40px 0 12px; }
+  .muted { color: var(--soft); font-size: 15px; margin: 0 0 20px; }
+  table { width: 100%; border-collapse: collapse; background: var(--white); border: 1px solid var(--line); }
+  th, td { text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  th { font-size: 14px; font-weight: 400; color: var(--soft); }
+  td:last-child { text-align: right; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .bad { color: var(--red); font-weight: 700; }
+  #message:not(:empty) { background: var(--green-tint); color: var(--green); padding: 10px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 700; }
+  #message.bad:not(:empty) { background: var(--red-tint); color: var(--red); }
+
+  /* the alert list: each row draws the stock running out against the delivery */
+  .alert { display: grid; grid-template-columns: 220px 1fr 190px; gap: 24px; align-items: center; background: var(--white); border: 1px solid var(--line); border-bottom: 0; padding: 18px 20px; }
+  .alert:last-child { border-bottom: 1px solid var(--line); }
+  .alert b { display: block; font-size: 19px; }
+  .alert b::first-letter { text-transform: uppercase; }
+  .alert small { color: var(--soft); font-size: 14px; }
+  .bar { display: flex; height: 14px; background: var(--paper); margin-bottom: 6px; }
+  .have { background: var(--green); }
+  .gap { background: repeating-linear-gradient(45deg, var(--red) 0 4px, var(--red-tint) 4px 8px); }
+  .alert .action { text-align: right; }
+
+  #record-form, #drug-form { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; background: var(--white); border: 1px solid var(--line); padding: 24px; margin-bottom: 8px; }
+  #record-form label, #drug-form label, dialog label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--soft); }
+  #record-form input, #record-form select { font-size: 18px; color: var(--ink); }
+  #drug { width: 320px; }
+  #quantity { width: 130px; }
+  #matches { list-style: none; padding: 0; margin: 0 0 16px; max-width: 420px; }
+  #matches li { padding: 10px 16px; background: var(--white); border: 1px solid var(--line); cursor: pointer; }
+  #matches li:first-child { background: var(--green-tint); }
+  dialog { border: 1px solid var(--line); border-radius: 12px; padding: 24px; width: 340px; color: var(--ink); }
+  dialog::backdrop { background: rgb(20 36 59 / .45); }
+  dialog p { margin: 0 0 16px; font-weight: 700; font-size: 19px; }
+  dialog input { width: 100%; margin-bottom: 16px; color: var(--ink); }
+  dialog div { display: flex; justify-content: flex-end; gap: 8px; }
+  [hidden] { display: none !important; }
+  #signin { grid-column: 1 / -1; place-self: center; width: min(360px, 92vw); background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 14px; }
+  #signin label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--soft); }
+  #signin input { color: var(--ink); }
+  .who { font-size: 15px; }
+  .who button { margin-top: 8px; width: 100%; }
+  @media (max-width: 860px) {
+    body { display: block; }
+    header { position: static; height: auto; gap: 12px; }
+    nav { flex-direction: row; }
+    main { padding: 20px 16px; }
+    .alert { grid-template-columns: 1fr; gap: 10px; }
+    .alert .action { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<form id="signin" hidden>
+  <div class="brand"><span class="cross" aria-hidden="true"></span>Pharmacy stock</div>
+  <label>Name <input id="user" autocomplete="username" required></label>
+  <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+  <button class="primary">Sign in</button>
+  <span class="bad" id="signin-error" role="alert"></span>
+</form>
+
+<header hidden>
+  <div class="brand"><span class="cross" aria-hidden="true"></span>Pharmacy stock</div>
+  <nav>
+    <button data-view="alerts">Alerts</button>
+    <button data-view="record">Record</button>
+    <button data-view="stock">Stock</button>
+    <button data-view="activity" hidden>Activity</button>
+  </nav>
+  <label>Practice date <input type="date" id="practice"></label>
+  <div class="who"><span id="who"></span><button id="signout">Sign out</button></div>
+</header>
+
+<main hidden>
+  <div id="message" role="status"></div>
+
+  <section id="alerts">
+    <h2>What needs attention</h2>
+    <p class="muted" id="asof"></p>
+    <div id="alert-rows"></div>
+    <h3>Orders on the way</h3>
+    <table>
+      <thead><tr><th>Drug</th><th>Ordered on</th><th class="num">Quantity</th><th></th></tr></thead>
+      <tbody id="order-rows"></tbody>
+    </table>
+  </section>
+
+  <section id="record" hidden>
+    <h2>Record</h2>
+    <form id="record-form" autocomplete="off">
+      <label>What happened
+        <select id="type">
+          <option value="dispense">Dispensed</option>
+          <option value="receipt">Received (no order)</option>
+          <option value="count">Counted the shelf</option>
+        </select>
+      </label>
+      <label>Drug <input id="drug" placeholder="Type a few letters, press Enter"></label>
+      <label>Quantity <input id="quantity" type="number" min="0" step="1"></label>
+      <label>When (only if entering late) <input id="when" type="datetime-local"></label>
+      <button class="primary" id="save">Save</button>
+    </form>
+    <ul id="matches"></ul>
+    <p class="muted">Made a mistake? Count the shelf and record it as "Counted the shelf".</p>
+  </section>
+
+  <section id="stock" hidden>
+    <h2>Stock on the shelf</h2>
+    <table>
+      <thead><tr><th>Drug</th><th class="num">Stock</th><th class="num">Delivery days</th><th class="num">Cushion days</th><th></th></tr></thead>
+      <tbody id="stock-rows"></tbody>
+    </table>
+    <h3 class="admin">Add a drug or change its settings</h3>
+    <form id="drug-form" class="admin" autocomplete="off">
+      <label>Name <input id="new-name" required maxlength="100"></label>
+      <label>Delivery days <input id="new-lead" type="number" min="1" max="365" required></label>
+      <label>Cushion days <input id="new-cushion" type="number" min="0" max="180" value="7" required></label>
+      <label>Count now (new drug only) <input id="new-count" type="number" min="0"></label>
+      <button class="primary">Save</button>
+    </form>
+  </section>
+
+  <section id="activity" hidden>
+    <h2>Activity</h2>
+    <p class="muted">The last 100 entries, newest first.</p>
+    <table>
+      <thead><tr><th>Saved at</th><th>By</th><th>Drug</th><th>What</th><th class="num">Quantity</th><th></th></tr></thead>
+      <tbody id="activity-rows"></tbody>
+    </table>
+  </section>
+</main>
+
+<dialog id="ask">
+  <form method="dialog">
+    <p id="ask-title"></p>
+    <label>Quantity <input id="ask-value" type="number" min="1" step="1" required></label>
+    <div><button type="button" onclick="this.closest('dialog').close()">Cancel</button><button class="primary" value="ok">Save</button></div>
+  </form>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const nice = (name) => name.replaceAll("_", " ");
+const newId = () => "ui-" + Date.now() + "-" + Math.random().toString(36).slice(2, 10);
+let drugs = [];      // what /stock returns
+let picked = null;   // drug chosen on the Record screen
+let pending = null;  // last unsaved entry, so a retry reuses its id
+let me = null;       // who is signed in
+
+function signedOut() {
+  me = pending = picked = null;
+  if ($("ask").open) $("ask").close();
+  for (const id of ["alert-rows", "order-rows", "stock-rows", "activity-rows", "matches"]) $(id).replaceChildren();
+  $("record-form").reset();
+  document.querySelector("header").hidden = document.querySelector("main").hidden = true;
+  $("signin").hidden = false;
+  $("user").focus();
+}
+
+function signedIn(user) {
+  me = user;
+  $("signin").hidden = true;
+  $("signin").reset();
+  $("signin-error").textContent = "";
+  document.querySelector("header").hidden = document.querySelector("main").hidden = false;
+  $("who").textContent = "Signed in as " + me.username;
+  document.querySelector('[data-view="activity"]').hidden = me.role !== "admin";
+  open("alerts");
+}
+
+function say(text, bad = false) {
+  $("message").textContent = text;
+  $("message").className = bad ? "bad" : "";
+}
+
+async function api(path, method = "GET", body) {
+  let reply;
+  try {
+    reply = await fetch(path, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("Can't reach the server. Nothing is confirmed saved. Try again.");
+  }
+  if (reply.status === 401 && path !== "/login") {
+    if (path !== "/me") signedOut();
+    throw new Error("Please sign in again. Your last action was not saved.");
+  }
+  if (!reply.ok) {
+    const detail = (await reply.json().catch(() => ({}))).detail;
+    throw new Error(typeof detail === "string" ? detail : "Not saved. Check what you typed.");
+  }
+  return reply.json();
+}
+
+// with a practice date, everything behaves as if it were that day
+const today = () => $("practice").value || new Date().toISOString().slice(0, 10);
+const now = () => today() + new Date().toISOString().slice(10);
+
+function row(cells, button) {
+  const tr = document.createElement("tr");
+  for (const [text, cls] of cells) {
+    const td = document.createElement("td");
+    td.textContent = text ?? "";
+    if (cls) td.className = cls;
+    tr.append(td);
+  }
+  const td = document.createElement("td");
+  if (button) {
+    const b = document.createElement("button");
+    b.textContent = button[0];
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await button[1](); } catch (e) { say(e.message, true); }
+      b.disabled = false;
+    };
+    td.append(b);
+  }
+  tr.append(td);
+  return tr;
+}
+
+function empty(body, text) {
+  if (!body.children.length) body.append(row([[text, "muted"]]));
+}
+
+function ask(title, value) {
+  $("ask-title").textContent = title;
+  $("ask-value").value = value;
+  $("ask").returnValue = "";
+  $("ask").showModal();
+  $("ask-value").select();
+  return new Promise((done) => {
+    $("ask").onclose = () => done($("ask").returnValue === "ok" ? Number($("ask-value").value) : null);
+  });
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function showAlerts() {
+  const data = await api("/alerts?as_of=" + today());
+  const orders = await api("/orders");
+  const lead = Object.fromEntries((await api("/drugs")).map((d) => [d.drug, d.lead_days]));
+  const longest = Math.max(1, ...data.alerts.map((a) => Math.max(a.days_left ?? 0, lead[a.drug] ?? 0)));
+  $("asof").textContent = "As of " + data.as_of + ". Green is the stock you have. Red stripes are days without it, even if you order today.";
+  const body = $("alert-rows");
+  body.replaceChildren();
+  for (const a of data.alerts) {
+    const item = el("div", "alert");
+    const name = el("div");
+    name.append(el("b", "", nice(a.drug)));
+    const words = a.action === "order" ? "Order " + a.order_quantity.toLocaleString()
+      : a.action === "chase_order" ? "Chase the order" : "Check this";
+    name.append(el("span", a.action === "order" ? "" : "bad", words));
+
+    const picture = el("div");
+    if (a.days_left !== undefined) {
+      const bar = el("div", "bar");
+      const have = el("span", "have");
+      have.style.width = (100 * a.days_left) / longest + "%";
+      const gap = el("span", "gap");
+      gap.style.width = (100 * a.gap_days) / longest + "%";
+      bar.append(have, gap);
+      picture.append(bar, el("small", "", a.days_left + " days left, delivery takes " + lead[a.drug] +
+        (a.low_confidence ? " (little data)" : "")));
+    } else {
+      picture.append(el("small", "", a.reason));
+    }
+
+    const action = el("div", "action");
+    if (a.action === "order") {
+      const b = el("button", "", "I've ordered this");
+      b.onclick = async () => {
+        const quantity = await ask("How many " + nice(a.drug) + " did you order?", a.order_quantity);
+        if (quantity === null) return;
+        b.disabled = true;
+        try {
+          await api("/orders", "POST", { order_id: newId(), drug: a.drug, quantity, ordered_on: today() });
+          say("Order saved.");
+          await showAlerts();
+        } catch (e) { say(e.message, true); b.disabled = false; }
+      };
+      action.append(b);
+    }
+    item.title = a.reason;
+    item.append(name, picture, action);
+    body.append(item);
+  }
+  if (!data.alerts.length) body.append(el("p", "muted", "Nothing needs attention."));
+
+  const list = $("order-rows");
+  list.replaceChildren();
+  for (const o of orders) {
+    list.append(row([[nice(o.drug)], [o.ordered_on], [o.quantity, "num"]], ["It arrived", async () => {
+      const quantity = await ask("How many " + nice(o.drug) + " arrived?", o.quantity);
+      if (quantity === null) return;
+      await api("/orders/" + encodeURIComponent(o.order_id) + "/receive", "POST", { quantity, occurred_at: now() });
+      say("Stock updated.");
+      await showAlerts();
+    }]));
+  }
+  empty(list, "No open orders.");
+}
+
+async function showStock() {
+  drugs = await api("/stock");
+  const settings = Object.fromEntries((await api("/drugs")).map((d) => [d.drug, d]));
+  const body = $("stock-rows");
+  body.replaceChildren();
+  for (const d of drugs) {
+    const s = settings[d.drug] || {};
+    body.append(row([[nice(d.drug)], [d.stock + (d.needs_count ? " (count it)" : ""), d.needs_count ? "num bad" : "num"],
+      [s.lead_days ?? "not set", "num"], [s.cushion_days, "num"]], me.role === "admin" && ["Change", async () => {
+        $("new-name").value = d.drug;
+        $("new-lead").value = s.lead_days ?? "";
+        $("new-cushion").value = s.cushion_days ?? 7;
+        $("new-lead").focus();
+      }]));
+  }
+  empty(body, "No drugs yet.");
+  document.querySelectorAll(".admin").forEach((n) => (n.hidden = me.role !== "admin"));
+}
+
+async function showActivity() {
+  const words = { dispense: "Dispensed", receipt: "Received", count: "Counted" };
+  const body = $("activity-rows");
+  body.replaceChildren();
+  for (const e of await api("/activity")) {
+    body.append(row([[new Date(e.recorded_at).toLocaleString()], [e.recorded_by ?? "imported"],
+      [nice(e.drug)], [words[e.type]], [e.quantity, "num"]]));
+  }
+  empty(body, "Nothing recorded yet.");
+}
+
+const matching = () => {
+  const typed = $("drug").value.trim().toLowerCase();
+  return typed ? drugs.filter((d) => nice(d.drug).toLowerCase().includes(typed)).slice(0, 6) : [];
+};
+
+function pick(d) {
+  picked = d;
+  $("drug").value = nice(d.drug);
+  $("matches").replaceChildren();
+  say(nice(d.drug) + ": " + d.stock + " on the shelf");
+  $("quantity").focus();
+}
+
+$("drug").oninput = () => {
+  picked = null;
+  $("matches").replaceChildren(...matching().map((d) => {
+    const li = document.createElement("li");
+    li.textContent = nice(d.drug) + " (" + d.stock + ")";
+    li.onclick = () => pick(d);
+    return li;
+  }));
+};
+
+$("drug").onkeydown = (e) => {
+  if (e.key !== "Enter" || picked) return;
+  e.preventDefault();
+  const first = matching()[0];
+  if (first) pick(first); else say("No such drug. Add it on the Stock screen.", true);
+};
+
+$("record-form").onsubmit = async (e) => {
+  e.preventDefault();
+  if ($("save").disabled) return;
+  const type = $("type").value;
+  const text = $("quantity").value;
+  const quantity = Number(text);
+  if (!picked) return say("Choose a drug from the list.", true);
+  if (text === "" || !Number.isInteger(quantity) || quantity < (type === "count" ? 0 : 1))
+    return say("Enter a whole number.", true);
+  if (type === "dispense" && quantity > picked.stock &&
+      !confirm("That is more than the " + picked.stock + " on record. Save anyway?")) return;
+
+  const when = $("when").value;
+  const key = [picked.drug, type, quantity, when, $("practice").value].join("|");
+  if (!pending || pending.key !== key) {
+    pending = { key, body: { event_id: newId(), drug: picked.drug, type, quantity,
+      occurred_at: when ? new Date(when).toISOString() : now() } };
+  }
+  $("save").disabled = true;
+  try {
+    await api("/events", "POST", pending.body);
+    const done = nice(picked.drug) + " " + quantity;
+    pending = null;
+    picked = null;
+    $("drug").value = $("quantity").value = $("when").value = "";
+    $("type").value = "dispense";
+    drugs = await api("/stock");
+    say("Saved: " + done);
+    $("drug").focus();
+  } catch (err) {
+    say(err.message, true);
+  }
+  $("save").disabled = false;
+};
+
+$("drug-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const name = $("new-name").value.trim().toLowerCase().replaceAll(" ", "_");
+  if (!name || name.includes("/")) return say("Use a name without slashes.", true);
+  const isNew = !drugs.some((d) => d.drug === name);
+  const count = $("new-count").value;
+  if (isNew && count === "") return say("Count the shelf for a new drug.", true);
+  try {
+    await api("/drugs/" + encodeURIComponent(name), "PUT",
+      { lead_days: Number($("new-lead").value), cushion_days: Number($("new-cushion").value) });
+    if (isNew) await api("/events", "POST",
+      { event_id: newId(), drug: name, type: "count", quantity: Number(count), occurred_at: now() });
+    e.target.reset();
+    say("Saved " + nice(name));
+    await showStock();
+  } catch (err) {
+    say(err.message, true);
+  }
+};
+
+async function open(view) {
+  for (const id of ["alerts", "record", "stock", "activity"]) $(id).hidden = id !== view;
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === view));
+  say("");
+  try {
+    if (view === "alerts") await showAlerts();
+    if (view === "stock") await showStock();
+    if (view === "activity") await showActivity();
+    if (view === "record") { drugs = await api("/stock"); $("drug").focus(); }
+  } catch (err) {
+    say(err.message, true);
+  }
+}
+
+document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => open(b.dataset.view)));
+$("practice").onchange = () => open(document.querySelector("nav button.on").dataset.view);
+$("signin").onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    signedIn(await api("/login", "POST", { username: $("user").value, password: $("password").value }));
+  } catch (err) {
+    $("signin-error").textContent = err.message;
+  }
+};
+
+$("signout").onclick = async () => {
+  try { await api("/logout", "POST"); signedOut(); } catch (e) { say(e.message, true); }
+};
+
+api("/me").then(signedIn, signedOut);
+</script>
+</body>
+</html>
