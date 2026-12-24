@@ -57,3 +57,12 @@ CREATE TABLE IF NOT EXISTS sessions (
 ALTER TABLE events ADD COLUMN IF NOT EXISTS recorded_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS ordered_by TEXT;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS closed_by TEXT;
+
+-- which forecast method the alerts use, and the evidence for it
+CREATE TABLE IF NOT EXISTS forecast_choice (
+    decided_on  DATE PRIMARY KEY,
+    method      TEXT  NOT NULL CHECK (method IN ('average', 'season')),
+    reason      TEXT  NOT NULL,
+    evidence    JSONB,
+    model       JSONB
+);

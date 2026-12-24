@@ -10,6 +10,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from auth import (
@@ -28,6 +29,7 @@ from forecast import (
     daily_history,
     order_quantity,
 )
+from season import RECHECK_DAYS, SeasonModel, decide, season_demand
 
 # settings come from the .env file next to this one (never committed to git)
 load_dotenv(Path(__file__).parent / ".env")
@@ -310,6 +312,28 @@ def close_order(order_id: str, request: Request):
     return {"status": "closed"}
 
 
+def current_choice(histories, horizons, as_of):
+    """The forecast method in use on as_of. Decided again every RECHECK_DAYS."""
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM forecast_choice WHERE decided_on <= %s "
+            "ORDER BY decided_on DESC LIMIT 1",
+            (as_of,),
+        ).fetchone()
+        if row and (as_of - row["decided_on"]).days < RECHECK_DAYS:
+            return {**row, "decided_on": row["decided_on"].isoformat()}
+        fresh = decide(histories, horizons, as_of)
+        # only a real test is worth keeping; the quick "too little data" answer is not
+        if fresh["evidence"] is not None:
+            db.execute(
+                "INSERT INTO forecast_choice (decided_on, method, reason, evidence, model) "
+                "VALUES (%s, %s, %s, %s, %s) ON CONFLICT (decided_on) DO NOTHING",
+                (as_of, fresh["method"], fresh["reason"],
+                 Jsonb(fresh["evidence"]), Jsonb(fresh["model"]) if fresh["model"] else None),
+            )
+    return fresh
+
+
 @app.get("/alerts")
 def alerts(as_of: date | None = None, show_all: bool = False):
     as_of = as_of or datetime.now(timezone.utc).date()
@@ -331,9 +355,19 @@ def alerts(as_of: date | None = None, show_all: bool = False):
         if e["day"] <= as_of:
             by_drug.setdefault(e["drug"], []).append((e["day"], e["type"], e["quantity"]))
 
+    histories = {d: (rows[0][0], daily_history(rows, as_of)) for d, rows in by_drug.items()}
+    horizons = {d: settings[d]["lead_days"] + settings[d]["cushion_days"] for d in settings}
+    # drugs nobody has recorded lately would only teach the model about silence
+    usable = {
+        d: h for d, h in histories.items()
+        if d in horizons and (as_of - by_drug[d][-1][0]).days <= 7
+    }
+    choice = current_choice(usable, horizons, as_of)
+    model = SeasonModel.from_json(choice["model"]) if choice["method"] == "season" else None
+
     results = []
     for drug, rows in sorted(by_drug.items()):
-        history = daily_history(rows, as_of)
+        history = histories[drug][1]
         stock = history[-1][1]
         demand, low_confidence = daily_demand(history, window=PRODUCT_WINDOW)
         result = {"drug": drug, "stock": stock, "action": "check", "reason": ""}
@@ -354,6 +388,8 @@ def alerts(as_of: date | None = None, show_all: bool = False):
                 arrives = open_orders[drug]["ordered_on"] + timedelta(days=lead)
                 due = (arrives - as_of).days
                 on_order = open_orders[drug]["quantity"]
+            if model:
+                demand = season_demand(model, drug, history, as_of, lead + cushion)
             action, days_left = check(stock, demand, lead, due, cushion)
             result["action"] = action
             if days_left is None:
@@ -380,7 +416,8 @@ def alerts(as_of: date | None = None, show_all: bool = False):
     results.sort(
         key=lambda r: (rank[r["action"]], -r.get("gap_days", 0), r.get("days_left", 0))
     )
-    return {"as_of": as_of, "alerts": results}
+    forecast = {k: choice[k] for k in ("method", "reason", "decided_on")}
+    return {"as_of": as_of, "forecast": forecast, "alerts": results}
 
 
 class Arrival(BaseModel):
